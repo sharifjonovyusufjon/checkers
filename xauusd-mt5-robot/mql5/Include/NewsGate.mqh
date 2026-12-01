@@ -1,7 +1,8 @@
 //+------------------------------------------------------------------+
-//| NewsGate.mqh — multi-event fail-closed blackout gate (Phase 2)   |
-//| Reads Common\\Files news_events.json; missing/stale/unknown→BLOCK|
-//| Blackout 30/30: no new trades; caller holds open positions       |
+//| NewsGate.mqh — optional news blackout gate (fail-open)           |
+//| News is NOT required to trade. Missing/stale/unknown → ALLOW.    |
+//| Only confirmed timed high-impact events create a 30/30 blackout. |
+//| Blackout: no new trades; caller holds open positions             |
 //+------------------------------------------------------------------+
 #ifndef XAU_NEWS_GATE_MQH
 #define XAU_NEWS_GATE_MQH
@@ -10,6 +11,8 @@ enum NewsGateState
   {
    NEWS_ALLOW = 0,
    NEWS_BLOCK_BLACKOUT,
+   // Kept for compatibility / diagnostics; Evaluate no longer returns these
+   // as trade blockers (fail-open: treat as no active blackout).
    NEWS_BLOCK_STALE,
    NEWS_BLOCK_UNKNOWN,
    NEWS_BLOCK_MISSING
@@ -25,6 +28,7 @@ private:
    datetime      m_cache_gmt;
    NewsGateState m_cache_state;
    bool          m_cache_valid;
+   datetime      m_last_diag_log;
 
    bool ReadFileText(string &out_text)
      {
@@ -42,6 +46,15 @@ private:
          out_text += FileReadString(h);
       FileClose(h);
       return (StringLen(out_text) > 0);
+     }
+
+   void DiagThrottle(const string msg)
+     {
+      // Avoid Experts spam when file is missing/stale every bar.
+      if(m_last_diag_log != 0 && (TimeCurrent() - m_last_diag_log) < 60)
+         return;
+      m_last_diag_log = TimeCurrent();
+      Print(msg);
      }
 
    // Extract string value for key, searching only within [from, to).
@@ -146,6 +159,8 @@ private:
       return false;
      }
 
+   // Only confirmed timed high-impact events can blackout.
+   // Missing/bad time → not confirmed → do not block.
    bool EventInBlackout(const string obj, const datetime now_gmt)
      {
       string impact;
@@ -176,11 +191,11 @@ private:
 
       string time_utc;
       if(!ExtractJsonStringRange(obj, "time_utc", 0, -1, time_utc))
-         return true; // high-impact without time → fail-closed blackout
+         return false; // unconfirmed schedule → no blackout
 
       datetime evt = ParseUtcIso(time_utc);
       if(evt == 0)
-         return true;
+         return false; // unparseable time → no blackout
 
       int before_sec = m_before_min * 60;
       int after_sec  = m_after_min * 60;
@@ -216,12 +231,13 @@ public:
       m_after_min = after_min;
       m_stale_min = stale_min;
       m_cache_gmt = 0;
-      m_cache_state = NEWS_BLOCK_MISSING;
+      m_cache_state = NEWS_ALLOW;
       m_cache_valid = false;
+      m_last_diag_log = 0;
      }
 
-   // Fail-closed: missing, bad status, stale heartbeat → no new trades.
-   // Blackout: block new trades; open positions held by caller (no close here).
+   // Fail-open: missing / bad status / stale heartbeat → ALLOW (candle trading continues).
+   // Only a confirmed timed high-impact event in the blackout window blocks new entries.
    NewsGateState Evaluate(const datetime now_gmt)
      {
       // One read/decision per GMT second — avoids multi-chart FileOpen races.
@@ -231,61 +247,55 @@ public:
       string text;
       if(!ReadFileText(text))
         {
-         Print("NewsGate: missing news file — FAIL CLOSED");
+         DiagThrottle("NewsGate: missing news file — FAIL OPEN (no blackout; trade on candles)");
          m_cache_gmt = now_gmt;
-         m_cache_state = NEWS_BLOCK_MISSING;
+         m_cache_state = NEWS_ALLOW;
          m_cache_valid = true;
          return m_cache_state;
         }
 
       NewsGateState state = NEWS_ALLOW;
-      string status;
-      if(!ExtractJsonString(text, "status", status))
+
+      // Best-effort blackout scan regardless of status/heartbeat quality.
+      // Stale/unknown calendars still honor confirmed timed high-impact events if present.
+      if(AnyHighImpactBlackout(text, now_gmt))
         {
-         Print("NewsGate: no status field — FAIL CLOSED");
-         state = NEWS_BLOCK_UNKNOWN;
+         Print("NewsGate: blackout active — no new trades (hold open)");
+         state = NEWS_BLOCK_BLACKOUT;
         }
       else
         {
-         StringToLower(status);
-         if(status == "unknown" || status == "stale" || status == "error")
+         string status;
+         if(!ExtractJsonString(text, "status", status))
            {
-            PrintFormat("NewsGate: status=%s — FAIL CLOSED", status);
-            state = NEWS_BLOCK_UNKNOWN;
-           }
-         else if(status != "ok")
-           {
-            PrintFormat("NewsGate: status=%s — FAIL CLOSED", status);
-            state = NEWS_BLOCK_UNKNOWN;
+            DiagThrottle("NewsGate: no status field — FAIL OPEN (no blackout)");
            }
          else
            {
-            string heartbeat;
-            if(!ExtractJsonString(text, "heartbeat_utc", heartbeat))
+            StringToLower(status);
+            if(status == "unknown" || status == "stale" || status == "error" || status != "ok")
               {
-               Print("NewsGate: no heartbeat — FAIL CLOSED");
-               state = NEWS_BLOCK_STALE;
+               DiagThrottle(StringFormat("NewsGate: status=%s — FAIL OPEN (no blackout)", status));
               }
             else
               {
-               datetime hb = ParseUtcIso(heartbeat);
-               if(hb == 0)
+               string heartbeat;
+               if(!ExtractJsonString(text, "heartbeat_utc", heartbeat))
                  {
-                  Print("NewsGate: bad heartbeat — FAIL CLOSED");
-                  state = NEWS_BLOCK_STALE;
+                  DiagThrottle("NewsGate: no heartbeat — FAIL OPEN (no blackout)");
                  }
                else
                  {
-                  int age_sec = (int)(now_gmt - hb);
-                  if(age_sec > m_stale_min * 60 || age_sec < -120)
+                  datetime hb = ParseUtcIso(heartbeat);
+                  if(hb == 0)
                     {
-                     PrintFormat("NewsGate: stale heartbeat age=%ds — FAIL CLOSED", age_sec);
-                     state = NEWS_BLOCK_STALE;
+                     DiagThrottle("NewsGate: bad heartbeat — FAIL OPEN (no blackout)");
                     }
-                  else if(AnyHighImpactBlackout(text, now_gmt))
+                  else
                     {
-                     Print("NewsGate: blackout active — no new trades (hold open)");
-                     state = NEWS_BLOCK_BLACKOUT;
+                     int age_sec = (int)(now_gmt - hb);
+                     if(age_sec > m_stale_min * 60 || age_sec < -120)
+                        DiagThrottle(StringFormat("NewsGate: stale heartbeat age=%ds — FAIL OPEN (no blackout)", age_sec));
                     }
                  }
               }

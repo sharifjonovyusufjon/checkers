@@ -5,8 +5,8 @@
 //| Demo first. Live orders opt-in via InpAllowLiveOrders.           |
 //+------------------------------------------------------------------+
 #property copyright "tra"
-#property version   "0.3.1"
-#property description "XAUUSD EA: TrendPullback + Breakout on M1/M5/M15, gated execution"
+#property version   "0.3.2"
+#property description "XAUUSD EA: TrendPullback + Breakout on M1/M5/M15; news blackout optional (fail-open)"
 
 #include "../Include/RiskManager.mqh"
 #include "../Include/NewsGate.mqh"
@@ -177,7 +177,7 @@ int OnInit()
                TerminalInfoString(TERMINAL_COMMONDATA_PATH),
                TerminalInfoString(TERMINAL_DATA_PATH));
 
-   PrintFormat("XauUsdRobot Phase1 multi-TF init | symbol=%s entryTFs=%s bias=%s risk=%.2f%% dailyLoss=%.1f%% maxOpen=%d magic=%d blackout=%d/%d liveOrders=%s",
+   PrintFormat("XauUsdRobot Phase1 multi-TF init | symbol=%s entryTFs=%s bias=%s risk=%.2f%% dailyLoss=%.1f%% maxOpen=%d magic=%d blackout=%d/%d newsGate=fail-open liveOrders=%s",
                InpSymbol, EntryTfListString(), XauTfName(InpBiasTF),
                InpRiskPercent, InpMaxDailyLossPercent, InpMaxOpenTrades, InpMagic,
                InpBlackoutBeforeMin, InpBlackoutAfterMin,

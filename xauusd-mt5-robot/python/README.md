@@ -3,7 +3,7 @@
 Dual-source calendar → `news_events.json` for MQL5 `NewsGate`.
 
 **Sources:** Forex Factory (JSON mirror + HTML fallback) + Investing.com (POST + widget HTML).  
-**No credentials.** If both fail → `status=unknown` (EA fail-closed).
+**No credentials.** If both fail → `status=unknown`. EA NewsGate is **fail-open** (trade on candles unless a confirmed high-impact blackout is present).
 
 ## Quick start
 
