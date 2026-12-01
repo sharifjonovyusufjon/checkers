@@ -1,0 +1,14 @@
+# Example news bridge config — no secrets / no credentials.
+# Phase 0 ignores this file; Phase 2 will load poll interval + paths.
+
+output_path: ../data/news_events.json
+poll_interval_seconds: 180
+stale_after_minutes: 10
+blackout_before_minutes: 30
+blackout_after_minutes: 30
+currencies:
+  - USD
+sources:
+  - forexfactory
+  - investing
+# Never put MT5 passwords or API keys here.

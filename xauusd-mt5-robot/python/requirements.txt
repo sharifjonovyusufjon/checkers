@@ -1,0 +1,2 @@
+# Phase 0 scaffold — no live scrape deps required yet.
+# Add requests/beautifulsoup4 when implementing FF + Investing fetch.

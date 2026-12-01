@@ -1,0 +1,17 @@
+{
+  "generated_at_utc": "2026-12-01T12:33:16Z",
+  "heartbeat_utc": "2026-12-01T12:33:16Z",
+  "status": "ok",
+  "events": [
+    {
+      "id": "sample-usd-nfp-scaffold",
+      "time_utc": "2026-12-08T12:30:00Z",
+      "currency": "USD",
+      "impact": "high",
+      "title": "Sample Non-Farm Payrolls (scaffold)",
+      "sources": [
+        "scaffold"
+      ]
+    }
+  ]
+}
