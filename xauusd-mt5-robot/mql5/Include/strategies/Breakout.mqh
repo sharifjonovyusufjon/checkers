@@ -89,7 +89,7 @@ public:
       m_enabled = false;
       m_entry_tf = PERIOD_M15;
       m_bias_tf = PERIOD_H1;
-      m_range_bars = 16;      // ~4h on M15 (Asian-style window proxy)
+      m_range_bars = 16;      // ~4h on M15; Init() scales per entry TF
       m_atr_period = 14;
       m_vol_period = 20;
       m_atr_expand = 1.10;
@@ -106,6 +106,7 @@ public:
       m_enabled = enabled;
       m_entry_tf = entry_tf;
       m_bias_tf = bias_tf;
+      m_range_bars = XauRangeBarsForTf(entry_tf); // keep ~4h window across M1/M5/M15
       ReleaseHandles();
      }
 
@@ -113,7 +114,7 @@ public:
      {
       ModuleSignal s;
       XauFlatSignal(s, "Breakout");
-      s.comment = "XAU|Breakout";
+      s.comment = "XAU|Breakout|" + XauTfName(m_entry_tf);
       s.magic_offset = 2;
 
       if(!m_enabled)

@@ -98,7 +98,7 @@ public:
      {
       ModuleSignal s;
       XauFlatSignal(s, "TrendPullback");
-      s.comment = "XAU|TrendPullback";
+      s.comment = "XAU|TrendPullback|" + XauTfName(m_entry_tf);
       s.magic_offset = 1;
 
       if(!m_enabled)

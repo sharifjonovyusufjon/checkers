@@ -68,7 +68,7 @@ public:
      {
       ModuleSignal s;
       XauFlatSignal(s, "NewsMeanRev");
-      s.comment = "XAU|NewsMeanRev";
+      s.comment = "XAU|NewsMeanRev|" + XauTfName(m_entry_tf);
       s.magic_offset = 3;
 
       // Default OFF — only evaluates when explicitly enabled.

@@ -1,6 +1,7 @@
 //+------------------------------------------------------------------+
 //| RiskManager.mqh — daily loss / open-trade / lot sizing (Phase 1) |
 //| Locked: 0.5% risk/trade, 20% max daily loss, max 1 open trade    |
+//| Open count is by symbol + magic span → shared across entry TFs   |
 //+------------------------------------------------------------------+
 #ifndef XAU_RISK_MANAGER_MQH
 #define XAU_RISK_MANAGER_MQH

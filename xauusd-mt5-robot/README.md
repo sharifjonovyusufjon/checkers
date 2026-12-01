@@ -14,7 +14,7 @@
 
 1. **Demo hisob** oching.
 2. Market Watch ga **XAUUSD** qo‘shing; kerak bo‘lsa `InpSymbol` ni o‘zgartiring.
-3. `mql5/Experts` va `mql5/Include` ni MT5 data folder ga nusxalang, **Compile**, M15 chart ga ulash.
+3. `mql5/Experts` va `mql5/Include` ni MT5 data folder ga nusxalang, **Compile**, GOLD chart ga ulash (bir instance M1/M5/M15 entry TF larini o‘zi baholaydi).
 4. News bridge ni ishga tushiring (pastda) — `news_events.json` ni `Common/Files/` ga qo‘ying.
 5. Locked defaults: risk **0.5%**, daily loss **20%**, blackout **30/30** (hold), max open **1**, NewsMeanRev **OFF**.
 6. Avval `InpAllowLiveOrders=false`; Journal da news heartbeat + signal OK bo‘lgach demo da `true`.
@@ -40,10 +40,11 @@ export MT5_COMMON_FILES="$HOME/Library/Application Support/MetaQuotes/Terminal/C
 
 ## English — Mac deploy + bridge beside MT5
 
-1. Demo account; attach compiled EA on **M15**.
+1. Demo account; attach compiled EA on a **GOLD** chart (any period — entries use `InpUseEntryM1/M5/M15`).
 2. Run the news bridge on the same Mac so `news_events.json` stays fresh.
 3. Point EA `InpNewsFile=news_events.json` (FILE_COMMON). Sync via `MT5_COMMON_FILES` env in the shell script.
 4. Keep `InpAllowLiveOrders=false` until gates look clean; then enable on demo only.
+5. Optional multi-chart: attach the same EA on M1/M5/M15 with the **same** `InpMagic` / risk — `RiskManager` still enforces max 1 open across them.
 
 **Simple loop:** `./scripts/run_news_bridge.sh`  
 **Background:** copy the launchd plist example, fix absolute paths, `launchctl load …`.
@@ -88,7 +89,8 @@ xauusd-mt5-robot/
 | Max open trades | 1 |
 | Blackout | 30 min before/after high-impact |
 | During blackout | no new trades; **hold** opens |
-| Timeframes | M15 entry + H1 bias |
+| Timeframes | M1 + M5 + M15 entries (configurable) + H1 bias |
+| Max open | 1 across all entry TFs (shared magic) |
 | Live orders | opt-in (`InpAllowLiveOrders`) |
 
 ---
