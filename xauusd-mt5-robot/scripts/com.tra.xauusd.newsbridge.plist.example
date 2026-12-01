@@ -20,8 +20,11 @@
     <string>/ABSOLUTE/PATH/TO/checkers/xauusd-mt5-robot</string>
     <key>EnvironmentVariables</key>
     <dict>
+      <!-- Colon-separated. Wine Mac MetaTrader.app FILE_COMMON (confirm via EA paths print):
+           C:\users\user\AppData\Roaming\MetaQuotes\Terminal\Common\Files
+           Also sync MQL5\Files as non-COMMON fallback. -->
       <key>MT5_COMMON_FILES</key>
-      <string>/Users/YOU/Library/Application Support/MetaQuotes/Terminal/Common/Files</string>
+      <string>/Users/YOU/Library/Application Support/net.metaquotes.wine.metatrader5/drive_c/users/user/AppData/Roaming/MetaQuotes/Terminal/Common/Files:/Users/YOU/Library/Application Support/net.metaquotes.wine.metatrader5/drive_c/Program Files/MetaTrader 5/MQL5/Files</string>
       <key>NEWS_INTERVAL</key>
       <string>180</string>
     </dict>
