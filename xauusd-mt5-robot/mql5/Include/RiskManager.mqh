@@ -1,5 +1,5 @@
 //+------------------------------------------------------------------+
-//| RiskManager.mqh — stub risk controls (Phase 0)                   |
+//| RiskManager.mqh — daily loss / open-trade / lot sizing (Phase 1) |
 //| Locked: 0.5% risk/trade, 20% max daily loss, max 1 open trade    |
 //+------------------------------------------------------------------+
 #ifndef XAU_RISK_MANAGER_MQH
@@ -13,6 +13,7 @@ private:
    double m_max_daily_loss_pct;
    int    m_max_open;
    int    m_magic;
+   int    m_magic_span; // count magic .. magic+span (strategy offsets)
    double m_day_start_equity;
    int    m_day_stamp;
 
@@ -29,6 +30,11 @@ private:
         }
      }
 
+   bool MagicOwned(const int magic) const
+     {
+      return (magic >= m_magic && magic <= m_magic + m_magic_span);
+     }
+
    int CountOpenTrades()
      {
       int count = 0;
@@ -39,7 +45,8 @@ private:
             continue;
          if(PositionGetString(POSITION_SYMBOL) != m_symbol)
             continue;
-         if((int)PositionGetInteger(POSITION_MAGIC) != m_magic)
+         int magic = (int)PositionGetInteger(POSITION_MAGIC);
+         if(!MagicOwned(magic))
             continue;
          count++;
         }
@@ -58,12 +65,12 @@ public:
       m_max_daily_loss_pct = max_daily_loss_pct;
       m_max_open = max_open;
       m_magic = magic;
+      m_magic_span = 10;
       m_day_stamp = 0;
       m_day_start_equity = 0.0;
       RefreshDayAnchor();
      }
 
-   // Returns false when daily loss or open-trade cap blocks new entries.
    bool AllowsNewTrade()
      {
       RefreshDayAnchor();
@@ -85,7 +92,7 @@ public:
       return true;
      }
 
-   // Stub lot sizing from risk % and SL distance. Broker contract specs later.
+   // Lot from risk % and SL distance in points (broker tick value/size).
    double LotsForRisk(const string symbol, const double sl_points)
      {
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
@@ -93,7 +100,7 @@ public:
 
       if(sl_points <= 0.0)
         {
-         Print("RiskManager: stub LotsForRisk — invalid SL; returning 0");
+         Print("RiskManager: LotsForRisk — invalid SL; returning 0");
          return 0.0;
         }
 
@@ -102,7 +109,7 @@ public:
       double point      = SymbolInfoDouble(symbol, SYMBOL_POINT);
       if(tick_value <= 0.0 || tick_size <= 0.0 || point <= 0.0)
         {
-         Print("RiskManager: stub LotsForRisk — missing symbol specs; returning 0");
+         Print("RiskManager: LotsForRisk — missing symbol specs; returning 0");
          return 0.0;
         }
 
@@ -123,7 +130,6 @@ public:
       if(lots > max_lot)
          lots = max_lot;
 
-      // Phase 0: still a stub formula until demo-measured on user's broker.
       return lots;
      }
   };
