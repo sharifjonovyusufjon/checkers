@@ -1,0 +1,19 @@
+# Example news bridge config — no secrets / no credentials.
+# Phase 2 run.py uses CLI flags; this file documents intended defaults for Mac.
+
+output_path: ../data/news_events.json
+poll_interval_seconds: 180
+stale_after_minutes: 10
+blackout_before_minutes: 30
+blackout_after_minutes: 30
+currencies:
+  - USD
+  - XAU
+impact: high
+sources:
+  - forexfactory
+  - investing
+fail_closed_status_on_total_failure: unknown
+# Optional MT5 sync (also via MT5_COMMON_FILES env in scripts/run_news_bridge.sh):
+# mt5_common_files: ~/Library/Application Support/MetaQuotes/Terminal/Common/Files
+# Never put MT5 passwords or API keys here.

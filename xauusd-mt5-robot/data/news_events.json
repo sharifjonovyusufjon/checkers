@@ -1,0 +1,43 @@
+{
+  "generated_at_utc": "2026-12-01T12:39:16Z",
+  "heartbeat_utc": "2026-12-01T12:39:16Z",
+  "status": "ok",
+  "events": [
+    {
+      "id": "ff-USD-2026-12-04T13:30:00Z-Average Hourly Earnings m/m",
+      "time_utc": "2026-12-04T13:30:00Z",
+      "currency": "USD",
+      "impact": "high",
+      "title": "Average Hourly Earnings m/m",
+      "sources": [
+        "forexfactory"
+      ]
+    },
+    {
+      "id": "ff-USD-2026-12-04T13:30:00Z-Non-Farm Employment Change",
+      "time_utc": "2026-12-04T13:30:00Z",
+      "currency": "USD",
+      "impact": "high",
+      "title": "Non-Farm Employment Change",
+      "sources": [
+        "forexfactory"
+      ]
+    },
+    {
+      "id": "ff-USD-2026-12-04T13:30:00Z-Unemployment Rate",
+      "time_utc": "2026-12-04T13:30:00Z",
+      "currency": "USD",
+      "impact": "high",
+      "title": "Unemployment Rate",
+      "sources": [
+        "forexfactory"
+      ]
+    }
+  ],
+  "sources_ok": [
+    "forexfactory"
+  ],
+  "sources_failed": {
+    "investing": "Investing.com fetch failed: post: HTTP 403 for https://www.investing.com/economic-calendar/Service/getCalendarFilteredData | widget: Investing widget fetch failed: https://sslecal2.investing.com/?columns=exc_flags%2Cexc_currency%2Cexc_importance%2Cexc_actual%2Cexc_forecast%2Cexc_previous&features=datepicker%2Ctimezone&countries=5&importance=3&calType=week&timeZone=55&lang=1: HTTP 403 for https://sslecal2.investing.com/?columns=exc_flags%2Cexc_currency%2Cexc_importance%2Cexc_actual%2Cexc_forecast%2Cexc_previous&features=datepicker%2Ctimezone&countries=5&importance=3&calType=week&timeZone=55&lang=1 | https://ec.forexprostools.com/?columns=exc_flags%2Cexc_currency%2Cexc_importance%2Cexc_actual%2Cexc_forecast%2Cexc_previous&features=datepicker%2Ctimezone&countries=5&importance=3&calType=week&timeZone=55&lang=1: HTTP 403 for https://ec.forexprostools.com/?columns=exc_flags%2Cexc_currency%2Cexc_importance%2Cexc_actual%2Cexc_forecast%2Cexc_previous&features=datepicker%2Ctimezone&countries=5&importance=3&calType=week&timeZone=55&lang=1"
+  }
+}
