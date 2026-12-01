@@ -50,7 +50,7 @@ export MT5_COMMON_FILES="$HOME/Library/Application Support/net.metaquotes.wine.m
 **Simple loop:** `./scripts/run_news_bridge.sh`  
 **Background:** copy the launchd plist example, fix absolute paths, `launchctl load …`.
 
-If **both** calendars fail, bridge writes `status=unknown` → EA **fail-closed** (no new trades; opens held).
+If **both** calendars fail, bridge may write `status=unknown`. The EA is **fail-open**: missing/stale/unknown news is treated as *no active blackout* and candle strategies keep trading. New entries are blocked only during a confirmed timed high-impact blackout window.
 
 ---
 
@@ -62,7 +62,7 @@ If **both** calendars fail, bridge writes `status=unknown` → EA **fail-closed*
 | Investing.com | POST calendar API + widget HTML fallbacks; retries; high-impact USD/XAU |
 | Merge | Fuzzy dedupe by currency+time+title; union `sources` |
 | JSON | `heartbeat_utc`, `status` (`ok` / `unknown`), `events[]` with UTC `time_utc` |
-| NewsGate | Multi-event walk; 30/30 blackout; stale/missing/unknown → block new entries |
+| NewsGate | Multi-event walk; 30/30 blackout only on confirmed timed high-impact; missing/stale/unknown → ALLOW (fail-open) |
 
 ---
 
