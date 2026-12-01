@@ -1,6 +1,7 @@
 //+------------------------------------------------------------------+
-//| NewsGate.mqh — fail-closed news blackout gate (Phase 0 stub)     |
-//| Reads Common\\Files news_events.json; missing/stale → BLOCK      |
+//| NewsGate.mqh — multi-event fail-closed blackout gate (Phase 2)   |
+//| Reads Common\\Files news_events.json; missing/stale/unknown→BLOCK|
+//| Blackout 30/30: no new trades; caller holds open positions       |
 //+------------------------------------------------------------------+
 #ifndef XAU_NEWS_GATE_MQH
 #define XAU_NEWS_GATE_MQH
@@ -22,7 +23,6 @@ private:
    int    m_after_min;
    int    m_stale_min;
 
-   // Minimal JSON helpers (scaffold). Full parser comes later.
    bool ReadFileText(string &out_text)
      {
       out_text = "";
@@ -35,63 +35,164 @@ private:
       return (StringLen(out_text) > 0);
      }
 
-   bool ExtractJsonString(const string text, const string key, string &value)
+   // Extract string value for key, searching only within [from, to).
+   bool ExtractJsonStringRange(const string text, const string key, const int from, const int to, string &value)
      {
       string pattern = "\"" + key + "\"";
-      int pos = StringFind(text, pattern);
-      if(pos < 0)
+      int pos = StringFind(text, pattern, from);
+      if(pos < 0 || (to >= 0 && pos >= to))
          return false;
       int colon = StringFind(text, ":", pos);
-      if(colon < 0)
+      if(colon < 0 || (to >= 0 && colon >= to))
          return false;
       int q1 = StringFind(text, "\"", colon + 1);
-      if(q1 < 0)
+      if(q1 < 0 || (to >= 0 && q1 >= to))
          return false;
       int q2 = StringFind(text, "\"", q1 + 1);
-      if(q2 < 0)
+      if(q2 < 0 || (to >= 0 && q2 > to && to >= 0))
+         return false;
+      // Allow q2 == to boundary edge cases by soft check
+      if(to >= 0 && q2 > to)
          return false;
       value = StringSubstr(text, q1 + 1, q2 - q1 - 1);
       return true;
      }
 
-   // Parse ISO-ish UTC "YYYY-MM-DDTHH:MM:SSZ" → seconds since 1970 (approx via StructToTime).
+   bool ExtractJsonString(const string text, const string key, string &value)
+     {
+      // Prefer root fields before the events array.
+      int events_pos = StringFind(text, "\"events\"");
+      int limit = (events_pos > 0 ? events_pos : -1);
+      if(ExtractJsonStringRange(text, key, 0, limit, value))
+         return true;
+      return ExtractJsonStringRange(text, key, 0, -1, value);
+     }
+
    datetime ParseUtcIso(const string iso)
      {
       if(StringLen(iso) < 19)
          return 0;
       MqlDateTime dt;
+      ZeroMemory(dt);
       dt.year = (int)StringToInteger(StringSubstr(iso, 0, 4));
       dt.mon  = (int)StringToInteger(StringSubstr(iso, 5, 2));
       dt.day  = (int)StringToInteger(StringSubstr(iso, 8, 2));
       dt.hour = (int)StringToInteger(StringSubstr(iso, 11, 2));
       dt.min  = (int)StringToInteger(StringSubstr(iso, 14, 2));
       dt.sec  = (int)StringToInteger(StringSubstr(iso, 17, 2));
+      // StructToTime uses local/server interpretation; TimeGMT offset handled by caller using TimeGMT().
       return StructToTime(dt);
      }
 
-   bool InBlackoutWindow(const string text, const datetime now_gmt)
+   bool ExtractEventsArray(const string text, int &arr_start, int &arr_end)
      {
-      // Scaffold: if any "impact":"high" event time is within blackout, block.
-      // Full multi-event walk comes in Phase 2.
+      int key = StringFind(text, "\"events\"");
+      if(key < 0)
+         return false;
+      int bracket = StringFind(text, "[", key);
+      if(bracket < 0)
+         return false;
+      int depth = 0;
+      for(int i = bracket; i < StringLen(text); i++)
+        {
+         ushort ch = StringGetCharacter(text, i);
+         if(ch == '[')
+            depth++;
+         else if(ch == ']')
+           {
+            depth--;
+            if(depth == 0)
+              {
+               arr_start = bracket + 1;
+               arr_end = i;
+               return true;
+              }
+           }
+        }
+      return false;
+     }
+
+   bool NextObject(const string text, const int from, const int limit, int &obj_start, int &obj_end)
+     {
+      int brace = StringFind(text, "{", from);
+      if(brace < 0 || brace >= limit)
+         return false;
+      int depth = 0;
+      for(int i = brace; i < limit; i++)
+        {
+         ushort ch = StringGetCharacter(text, i);
+         if(ch == '{')
+            depth++;
+         else if(ch == '}')
+           {
+            depth--;
+            if(depth == 0)
+              {
+               obj_start = brace;
+               obj_end = i + 1;
+               return true;
+              }
+           }
+        }
+      return false;
+     }
+
+   bool EventInBlackout(const string obj, const datetime now_gmt)
+     {
       string impact;
-      if(!ExtractJsonString(text, "impact", impact))
+      if(!ExtractJsonStringRange(obj, "impact", 0, -1, impact))
          return false;
       StringToLower(impact);
       if(impact != "high")
          return false;
 
+      string currency;
+      if(ExtractJsonStringRange(obj, "currency", 0, -1, currency))
+        {
+         StringToUpper(currency);
+         // Prefer USD/XAU; still honor high-impact gold titles if currency odd.
+         if(currency != "USD" && currency != "XAU")
+           {
+            string title;
+            if(ExtractJsonStringRange(obj, "title", 0, -1, title))
+              {
+               StringToLower(title);
+               if(StringFind(title, "gold") < 0)
+                  return false;
+              }
+            else
+               return false;
+           }
+        }
+
       string time_utc;
-      if(!ExtractJsonString(text, "time_utc", time_utc))
-         return false;
+      if(!ExtractJsonStringRange(obj, "time_utc", 0, -1, time_utc))
+         return true; // high-impact without time → fail-closed blackout
 
       datetime evt = ParseUtcIso(time_utc);
       if(evt == 0)
-         return true; // unparseable high-impact → fail-closed blackout
+         return true;
 
       int before_sec = m_before_min * 60;
       int after_sec  = m_after_min * 60;
-      if(now_gmt >= evt - before_sec && now_gmt <= evt + after_sec)
-         return true;
+      return (now_gmt >= evt - before_sec && now_gmt <= evt + after_sec);
+     }
+
+   bool AnyHighImpactBlackout(const string text, const datetime now_gmt)
+     {
+      int arr_start, arr_end;
+      if(!ExtractEventsArray(text, arr_start, arr_end))
+         return false;
+
+      int cursor = arr_start;
+      int obj_start, obj_end;
+      while(NextObject(text, cursor, arr_end, obj_start, obj_end))
+        {
+         string obj = StringSubstr(text, obj_start, obj_end - obj_start);
+         if(EventInBlackout(obj, now_gmt))
+            return true;
+         cursor = obj_end;
+        }
       return false;
      }
 
@@ -107,8 +208,8 @@ public:
       m_stale_min = stale_min;
      }
 
-   // Fail-closed: missing, bad status, stale heartbeat → do not allow new trades.
-   // Blackout: block new trades; caller holds open positions (no close here).
+   // Fail-closed: missing, bad status, stale heartbeat → no new trades.
+   // Blackout: block new trades; open positions held by caller (no close here).
    NewsGateState Evaluate(const datetime now_gmt)
      {
       string text;
@@ -125,6 +226,11 @@ public:
          return NEWS_BLOCK_UNKNOWN;
         }
       StringToLower(status);
+      if(status == "unknown" || status == "stale" || status == "error")
+        {
+         PrintFormat("NewsGate: status=%s — FAIL CLOSED", status);
+         return NEWS_BLOCK_UNKNOWN;
+        }
       if(status != "ok")
         {
          PrintFormat("NewsGate: status=%s — FAIL CLOSED", status);
@@ -152,7 +258,7 @@ public:
          return NEWS_BLOCK_STALE;
         }
 
-      if(InBlackoutWindow(text, now_gmt))
+      if(AnyHighImpactBlackout(text, now_gmt))
         {
          Print("NewsGate: blackout active — no new trades (hold open)");
          return NEWS_BLOCK_BLACKOUT;

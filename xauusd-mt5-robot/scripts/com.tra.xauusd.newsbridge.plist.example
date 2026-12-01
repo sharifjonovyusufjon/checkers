@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd example for MacBook — copy to ~/Library/LaunchAgents/com.tra.xauusd.newsbridge.plist
+  Edit ProgramArguments paths to your clone. No secrets in this file.
+
+  load:   launchctl load ~/Library/LaunchAgents/com.tra.xauusd.newsbridge.plist
+  unload: launchctl unload ~/Library/LaunchAgents/com.tra.xauusd.newsbridge.plist
+-->
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>com.tra.xauusd.newsbridge</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/bin/bash</string>
+      <string>/ABSOLUTE/PATH/TO/checkers/xauusd-mt5-robot/scripts/run_news_bridge.sh</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/ABSOLUTE/PATH/TO/checkers/xauusd-mt5-robot</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+      <key>MT5_COMMON_FILES</key>
+      <string>/Users/YOU/Library/Application Support/MetaQuotes/Terminal/Common/Files</string>
+      <key>NEWS_INTERVAL</key>
+      <string>180</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/tmp/xauusd-newsbridge.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/xauusd-newsbridge.err.log</string>
+  </dict>
+</plist>
