@@ -18,17 +18,26 @@ enum NewsGateState
 class NewsGate
   {
 private:
-   string m_file;
-   int    m_before_min;
-   int    m_after_min;
-   int    m_stale_min;
+   string        m_file;
+   int           m_before_min;
+   int           m_after_min;
+   int           m_stale_min;
+   datetime      m_cache_gmt;
+   NewsGateState m_cache_state;
+   bool          m_cache_valid;
 
    bool ReadFileText(string &out_text)
      {
       out_text = "";
+      // Wine Mac MT5: FILE_SHARE_READ has been observed to make FileOpen fail.
       int h = FileOpen(m_file, FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
       if(h == INVALID_HANDLE)
-         return false;
+        {
+         // Fallback without FILE_COMMON (terminal MQL5/Files) for portable Wine quirks.
+         h = FileOpen(m_file, FILE_READ|FILE_TXT|FILE_ANSI);
+         if(h == INVALID_HANDLE)
+            return false;
+        }
       while(!FileIsEnding(h))
          out_text += FileReadString(h);
       FileClose(h);
@@ -206,65 +215,87 @@ public:
       m_before_min = before_min;
       m_after_min = after_min;
       m_stale_min = stale_min;
+      m_cache_gmt = 0;
+      m_cache_state = NEWS_BLOCK_MISSING;
+      m_cache_valid = false;
      }
 
    // Fail-closed: missing, bad status, stale heartbeat → no new trades.
    // Blackout: block new trades; open positions held by caller (no close here).
    NewsGateState Evaluate(const datetime now_gmt)
      {
+      // One read/decision per GMT second — avoids multi-chart FileOpen races.
+      if(m_cache_valid && m_cache_gmt == now_gmt)
+         return m_cache_state;
+
       string text;
       if(!ReadFileText(text))
         {
          Print("NewsGate: missing news file — FAIL CLOSED");
-         return NEWS_BLOCK_MISSING;
+         m_cache_gmt = now_gmt;
+         m_cache_state = NEWS_BLOCK_MISSING;
+         m_cache_valid = true;
+         return m_cache_state;
         }
 
+      NewsGateState state = NEWS_ALLOW;
       string status;
       if(!ExtractJsonString(text, "status", status))
         {
          Print("NewsGate: no status field — FAIL CLOSED");
-         return NEWS_BLOCK_UNKNOWN;
+         state = NEWS_BLOCK_UNKNOWN;
         }
-      StringToLower(status);
-      if(status == "unknown" || status == "stale" || status == "error")
+      else
         {
-         PrintFormat("NewsGate: status=%s — FAIL CLOSED", status);
-         return NEWS_BLOCK_UNKNOWN;
-        }
-      if(status != "ok")
-        {
-         PrintFormat("NewsGate: status=%s — FAIL CLOSED", status);
-         return NEWS_BLOCK_UNKNOWN;
+         StringToLower(status);
+         if(status == "unknown" || status == "stale" || status == "error")
+           {
+            PrintFormat("NewsGate: status=%s — FAIL CLOSED", status);
+            state = NEWS_BLOCK_UNKNOWN;
+           }
+         else if(status != "ok")
+           {
+            PrintFormat("NewsGate: status=%s — FAIL CLOSED", status);
+            state = NEWS_BLOCK_UNKNOWN;
+           }
+         else
+           {
+            string heartbeat;
+            if(!ExtractJsonString(text, "heartbeat_utc", heartbeat))
+              {
+               Print("NewsGate: no heartbeat — FAIL CLOSED");
+               state = NEWS_BLOCK_STALE;
+              }
+            else
+              {
+               datetime hb = ParseUtcIso(heartbeat);
+               if(hb == 0)
+                 {
+                  Print("NewsGate: bad heartbeat — FAIL CLOSED");
+                  state = NEWS_BLOCK_STALE;
+                 }
+               else
+                 {
+                  int age_sec = (int)(now_gmt - hb);
+                  if(age_sec > m_stale_min * 60 || age_sec < -120)
+                    {
+                     PrintFormat("NewsGate: stale heartbeat age=%ds — FAIL CLOSED", age_sec);
+                     state = NEWS_BLOCK_STALE;
+                    }
+                  else if(AnyHighImpactBlackout(text, now_gmt))
+                    {
+                     Print("NewsGate: blackout active — no new trades (hold open)");
+                     state = NEWS_BLOCK_BLACKOUT;
+                    }
+                 }
+              }
+           }
         }
 
-      string heartbeat;
-      if(!ExtractJsonString(text, "heartbeat_utc", heartbeat))
-        {
-         Print("NewsGate: no heartbeat — FAIL CLOSED");
-         return NEWS_BLOCK_STALE;
-        }
-
-      datetime hb = ParseUtcIso(heartbeat);
-      if(hb == 0)
-        {
-         Print("NewsGate: bad heartbeat — FAIL CLOSED");
-         return NEWS_BLOCK_STALE;
-        }
-
-      int age_sec = (int)(now_gmt - hb);
-      if(age_sec > m_stale_min * 60 || age_sec < -120)
-        {
-         PrintFormat("NewsGate: stale heartbeat age=%ds — FAIL CLOSED", age_sec);
-         return NEWS_BLOCK_STALE;
-        }
-
-      if(AnyHighImpactBlackout(text, now_gmt))
-        {
-         Print("NewsGate: blackout active — no new trades (hold open)");
-         return NEWS_BLOCK_BLACKOUT;
-        }
-
-      return NEWS_ALLOW;
+      m_cache_gmt = now_gmt;
+      m_cache_state = state;
+      m_cache_valid = true;
+      return state;
      }
   };
 

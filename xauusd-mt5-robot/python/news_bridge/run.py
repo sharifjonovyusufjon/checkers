@@ -3,13 +3,16 @@
 
 Fail-closed contract:
 - At least one source OK → status=ok + merged high-impact USD/XAU events
-- Both sources fail → status=unknown (EA blocks new trades)
+- Both sources fail → status=unknown (EA blocks new trades), unless a prior
+  status=ok file exists — then retain its events and refresh heartbeat_utc
+  (rate-limit / scrape outage soft-hold; still not sample data)
 - Always refreshes heartbeat_utc when the bridge process can write
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from pathlib import Path
@@ -21,6 +24,30 @@ from .fetch_investing import fetch_high_impact_usd_safe as fetch_inv_safe
 from .fetch_investing import parse_investing_html
 from .normalize import merge_events, normalize_event
 from .write_json import iso_z, sample_payload, utc_now, write_news_json
+
+
+def retain_last_good(out: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """If scrapers failed, keep prior ok calendar + fresh heartbeat for NewsGate."""
+    if payload.get("status") == "ok" or not out.is_file():
+        return payload
+    try:
+        prev = json.loads(out.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return payload
+    if prev.get("status") != "ok" or not isinstance(prev.get("events"), list):
+        return payload
+    now = utc_now()
+    kept = dict(prev)
+    kept["generated_at_utc"] = iso_z(now)
+    kept["heartbeat_utc"] = iso_z(now)
+    kept["status"] = "ok"
+    kept["degraded"] = True
+    kept["warning"] = "last_good_retained_sources_failed"
+    if payload.get("sources_failed"):
+        kept["sources_failed"] = payload["sources_failed"]
+    if payload.get("error"):
+        kept["error"] = payload["error"]
+    return kept
 
 
 def _normalize_batch(raw_rows: list[dict[str, Any]], source: str) -> list[dict[str, Any]]:
@@ -158,11 +185,14 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             payload = build_payload(use_sample_if_empty=args.sample)
+            if not args.sample:
+                payload = retain_last_good(args.out, payload)
         path = write_news_json(args.out, payload)
         n = len(payload.get("events", []))
+        deg = " degraded=last_good" if payload.get("degraded") else ""
         print(
             f"wrote {path} status={payload.get('status')} events={n} "
-            f"ok={payload.get('sources_ok')} failed={list((payload.get('sources_failed') or {}).keys())}"
+            f"ok={payload.get('sources_ok')} failed={list((payload.get('sources_failed') or {}).keys())}{deg}"
         )
 
     if args.once:

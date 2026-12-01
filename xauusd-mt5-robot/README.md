@@ -24,7 +24,8 @@
 ```bash
 cd xauusd-mt5-robot
 chmod +x scripts/run_news_bridge.sh
-export MT5_COMMON_FILES="$HOME/Library/Application Support/MetaQuotes/Terminal/Common/Files"
+# Wine Mac MetaTrader.app FILE_COMMON (EA prints TerminalInfoString TERMINAL_COMMONDATA_PATH):
+export MT5_COMMON_FILES="$HOME/Library/Application Support/net.metaquotes.wine.metatrader5/drive_c/users/user/AppData/Roaming/MetaQuotes/Terminal/Common/Files:$HOME/Library/Application Support/net.metaquotes.wine.metatrader5/drive_c/Program Files/MetaTrader 5/MQL5/Files"
 ./scripts/run_news_bridge.sh          # loop
 ./scripts/run_news_bridge.sh --once   # bir marta
 ```
